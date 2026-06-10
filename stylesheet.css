@@ -1,15 +1,17 @@
 .clipboard-indicator-hbox.private-mode {
-    color: rgba(255,255,255,0.3);
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .ci-notification-label {
     font-weight: bold;
-    color: #ffffff;
-    background-color: rgba(10,10,10,0.7);
-    border-radius: 6px;
-    font-size:2em;
-    padding:.5em;
-    width:400px;
+    color: #c4c4c4;
+    background-color: rgba(30, 30, 30, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    font-size: 1.1em;
+    padding: 12px 20px;
+    width: 580px;
+    text-align: center;
 }
 
 .ci-history-menu-section .popup-menu-item {
@@ -17,61 +19,61 @@
 }
 
 .popup-menu-item .ci-action-btn StIcon {
-    icon-size:1.2em;
-    margin-left:.25em;
+    icon-size: 1.2em;
+    margin-left: .25em;
 }
 
 .popup-menu-item StEntry StIcon {
-    icon-size:1em;
-    margin:0 .25em;
+    icon-size: 1em;
+    margin: 0 .25em;
 }
 
 .clipboard-indicator-empty-state {
-    width:350px;
-    color:#aaa;
+    width: 350px;
+    color: #aaa;
 }
 
 .clipboard-indicator-empty-state StIcon {
-    icon-size:5em;
-    margin-top:3em;
+    icon-size: 5em;
+    margin-top: 3em;
 }
 
 .clipboard-indicator-empty-state StLabel {
-    margin:1em 0 3em 0;
+    margin: 1em 0 3em 0;
 }
 
 .ci-history-menu-section {
-    max-height:450px;
+    max-height: 450px;
 }
 
 .ci-main-menu-section StButton.ci-pin-btn {
-    color: rgba(255,255,255,0.3);
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .clipboard-hidden {
-    display:none!important;
+    display: none !important;
 }
 
 .clipboard-menu-icon {
-    width:1em;
-    height:1em;
-    margin-right:.5em;
+    width: 1em;
+    height: 1em;
+    margin-right: .5em;
 }
 
 .clipboard-menu-img-preview {
-    border:solid 1px white;
-    overflow:hidden;
-    width:1.5em;
-    height:1.5em;
-    margin:0;
-    padding:0;
+    border: solid 1px white;
+    overflow: hidden;
+    width: 1.5em;
+    height: 1.5em;
+    margin: 0;
+    padding: 0;
 }
 
 .clipboard-indicator-img-preview {
-    border:solid 1px white;
-    width:1em;
-    height:1em;
-    margin-right:.25em;
+    border: solid 1px white;
+    width: 1em;
+    height: 1em;
+    margin-right: .25em;
 }
 
 .clipboard-indicator-hbox {
@@ -96,4 +98,17 @@
     border-radius: 4px;
     padding: 8px;
     min-width: 384px;
+}
+
+.ci-hover-preview {
+    background-color: rgba(25, 25, 25, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    padding: 10px 14px;
+}
+
+.ci-hover-preview-label {
+    color: #e0e0e0;
+    font-size: 0.95em;
+    line-height: 1.3em;
 }

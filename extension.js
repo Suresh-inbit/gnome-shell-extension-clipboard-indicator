@@ -97,6 +97,7 @@ const ClipboardIndicator = GObject.registerClass({
         this.#clearTimeouts();
         this.#closeImagePreview();
         this._removeHistoryLabel();
+        this._destroyHoverPreview();
         this._destroyNotifSource();
         this.dialogManager.destroy();
         this.keyboard.destroy();
@@ -113,8 +114,10 @@ const ClipboardIndicator = GObject.registerClass({
         Main.uiGroup.add_child(this._cursorActor);
 
         this.menu.connect('open-state-changed', (menu, isOpen) => {
-            if (!isOpen)
+            if (!isOpen) {
                 this.menu.sourceActor = this;
+                this._hideHoverPreview();
+            }
         });
 
         this.extension = extension;
@@ -124,6 +127,8 @@ const ClipboardIndicator = GObject.registerClass({
         this._settingsChangedId = null;
         this._selectionOwnerChangedId = null;
         this._historyLabel = null;
+        this._historyLabelTimeoutId = null;
+        this._hoverPreview = null;
         this._buttonText = null;
         this._disableDownArrow = null;
 
@@ -157,6 +162,7 @@ const ClipboardIndicator = GObject.registerClass({
         hbox.add_child(this._downArrow);
         this.add_child(hbox);
         this._createHistoryLabel();
+        this._createHoverPreview();
         this._loadSettings();
 
         if (CLEAR_ON_BOOT) this.registry.clearCacheFolder();
@@ -627,6 +633,21 @@ const ClipboardIndicator = GObject.registerClass({
             const viewToScroll = menuItem.entry.isFavorite() ?
                 this.favoritesScrollView : this.historyScrollView;
             AnimationUtils.ensureActorVisibleInScrollView(viewToScroll, menuItem);
+            this._showHoverPreview(menuItem);
+        });
+        menuItem.connect('key-focus-out', () => {
+            if (!menuItem.actor.hover) {
+                this._hideHoverPreview();
+            }
+        });
+        menuItem.actor.connect('notify::hover', (actor) => {
+            if (actor.hover) {
+                this._showHoverPreview(menuItem);
+            } else {
+                if (global.stage.key_focus !== menuItem.actor) {
+                    this._hideHoverPreview();
+                }
+            }
         });
         menuItem.actor.connect('key-press-event', (actor, event) => {
             switch (event.get_key_symbol()) {
@@ -1314,12 +1335,18 @@ const ClipboardIndicator = GObject.registerClass({
             text: ''
         });
 
+        this._historyLabel.clutter_text.line_wrap = true;
+
         global.stage.add_child(this._historyLabel);
 
         this._historyLabel.hide();
     }
 
     _removeHistoryLabel () {
+        if (this._historyLabelTimeoutId) {
+            clearTimeout(this._historyLabelTimeoutId);
+            this._historyLabelTimeoutId = null;
+        }
         if (this._historyLabel) {
             if (this._historyLabel.get_parent()) {
                 global.stage.remove_child(this._historyLabel);
@@ -1327,6 +1354,157 @@ const ClipboardIndicator = GObject.registerClass({
             this._historyLabel.destroy();
             this._historyLabel = null;
         }
+    }
+
+    _showHistoryLabel (text) {
+        if (!this._historyLabel) return;
+
+        this._historyLabel.set_text(text);
+
+        if (!this._historyLabel.visible) {
+            this._historyLabel.opacity = 0;
+            this._historyLabel.show();
+        }
+
+        let monitor = Main.layoutManager.currentMonitor;
+        let [minWidth, naturalWidth] = this._historyLabel.get_preferred_width(-1);
+        let [minHeight, naturalHeight] = this._historyLabel.get_preferred_height(-1);
+
+        let x = monitor.x + Math.floor((monitor.width - naturalWidth) / 2);
+        let y = monitor.y + Math.floor((monitor.height - naturalHeight) / 2);
+
+        this._historyLabel.set_position(x, y);
+
+        this._historyLabel.ease({
+            opacity: 255,
+            duration: 100,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD
+        });
+
+        if (this._historyLabelTimeoutId) {
+            clearTimeout(this._historyLabelTimeoutId);
+        }
+
+        this._historyLabelTimeoutId = setTimeout(() => {
+            if (this._historyLabel) {
+                this._historyLabel.ease({
+                    opacity: 0,
+                    duration: 200,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onComplete: () => {
+                        if (this._historyLabel) {
+                            this._historyLabel.hide();
+                        }
+                    }
+                });
+            }
+            this._historyLabelTimeoutId = null;
+        }, 1500);
+    }
+
+    _createHoverPreview () {
+        this._hoverPreview = new St.BoxLayout({
+            style_class: 'ci-hover-preview',
+            vertical: true
+        });
+
+        this._hoverPreviewLabel = new St.Label({
+            style_class: 'ci-hover-preview-label',
+            text: ''
+        });
+        this._hoverPreviewLabel.clutter_text.line_wrap = true;
+        this._hoverPreview.add_child(this._hoverPreviewLabel);
+
+        Main.uiGroup.add_child(this._hoverPreview);
+        this._hoverPreview.hide();
+    }
+
+    _destroyHoverPreview () {
+        if (this._hoverPreview) {
+            if (this._hoverPreview.get_parent()) {
+                Main.uiGroup.remove_child(this._hoverPreview);
+            }
+            this._hoverPreview.destroy();
+            this._hoverPreview = null;
+        }
+    }
+
+    _showHoverPreview (menuItem) {
+        if (!this._hoverPreview || !menuItem || PRIVATEMODE) return;
+
+        const entry = menuItem.entry;
+        if (!entry || !entry.isText()) {
+            this._hideHoverPreview();
+            return;
+        }
+
+        let text = entry.getStringValue();
+        if (text.length > 2000) {
+            text = text.substring(0, 1997) + '...';
+        }
+        this._hoverPreviewLabel.set_text(text);
+
+        let [x, y] = menuItem.actor.get_transformed_position();
+        let [w, h] = menuItem.actor.get_transformed_size();
+
+        if (!this._hoverPreview.visible) {
+            this._hoverPreview.opacity = 0;
+            this._hoverPreview.show();
+        }
+
+        let monitor = Main.layoutManager.currentMonitor;
+        let [minW, naturalW] = this._hoverPreview.get_preferred_width(-1);
+        
+        let targetW = Math.min(Math.max(naturalW, 200), 450);
+        this._hoverPreview.set_width(targetW);
+
+        let [minH_wrapped, naturalH_wrapped] = this._hoverPreview.get_preferred_height(targetW);
+        let targetH = naturalH_wrapped;
+        this._hoverPreview.set_height(targetH);
+
+        let targetX = 0;
+        let targetY = y + Math.floor((h - targetH) / 2);
+
+        if (x + w / 2 > monitor.x + monitor.width / 2) {
+            targetX = x - targetW - 15;
+        } else {
+            targetX = x + w + 15;
+        }
+
+        if (targetY < monitor.y + 10) {
+            targetY = monitor.y + 10;
+        } else if (targetY + targetH > monitor.y + monitor.height - 10) {
+            targetY = monitor.y + monitor.height - targetH - 10;
+        }
+
+        if (targetX < monitor.x + 10) {
+            targetX = monitor.x + 10;
+        } else if (targetX + targetW > monitor.x + monitor.width - 10) {
+            targetX = monitor.x + monitor.width - targetW - 10;
+        }
+
+        this._hoverPreview.set_position(targetX, targetY);
+
+        this._hoverPreview.ease({
+            opacity: 255,
+            duration: 100,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD
+        });
+    }
+
+    _hideHoverPreview () {
+        if (!this._hoverPreview || !this._hoverPreview.visible) return;
+
+        this._hoverPreview.ease({
+            opacity: 0,
+            duration: 100,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => {
+                if (this._hoverPreview) {
+                    this._hoverPreview.hide();
+                }
+            }
+        });
     }
 
     togglePrivateMode () {
@@ -1572,8 +1750,8 @@ const ClipboardIndicator = GObject.registerClass({
                 if (i < 0) i = menuItems.length - 1; //cycle if out of bound
                 let index = i + 1;                   //index to be displayed
 
-                if(NOTIFY_ON_CYCLE) {
-                    this._showNotification(index + ' / ' + menuItems.length + ': ' + menuItems[i].entry.getStringValue());
+                if (NOTIFY_ON_CYCLE) {
+                    this._showHistoryLabel(index + ' / ' + menuItems.length + '\n' + this._truncate(menuItems[i].entry.getStringValue(), 150));
                 }
                 if (MOVE_ITEM_FIRST) {
                     this._selectEntryWithDelay(menuItems[i]);
@@ -1598,8 +1776,8 @@ const ClipboardIndicator = GObject.registerClass({
                 if (i === menuItems.length) i = 0;   //cycle if out of bound
                 let index = i + 1;                     //index to be displayed
 
-                if(NOTIFY_ON_CYCLE) {
-                    this._showNotification(index + ' / ' + menuItems.length + ': ' + menuItems[i].entry.getStringValue());
+                if (NOTIFY_ON_CYCLE) {
+                    this._showHistoryLabel(index + ' / ' + menuItems.length + '\n' + this._truncate(menuItems[i].entry.getStringValue(), 150));
                 }
                 if (MOVE_ITEM_FIRST) {
                     this._selectEntryWithDelay(menuItems[i]);
@@ -1904,6 +2082,7 @@ const ClipboardIndicator = GObject.registerClass({
         if (this._historyClearTimeoutId) clearTimeout(this._historyClearTimeoutId);
         if (this._timerIntervalId) clearInterval(this._timerIntervalId);
         if (this._blinkAnimationTimeout) clearTimeout(this._blinkAnimationTimeout);
+        if (this._historyLabelTimeoutId) clearTimeout(this._historyLabelTimeoutId);
     }
 
     #clearClipboard () {
