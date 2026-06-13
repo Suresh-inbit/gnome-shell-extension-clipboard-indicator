@@ -105,6 +105,9 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px;
     padding: 10px 14px;
+    min-width: 300px;
+    max-width: 450px;
+    height: 200px;
 }
 
 .ci-hover-preview-label {
