@@ -1417,6 +1417,11 @@ const ClipboardIndicator = GObject.registerClass({
         this._hoverPreview.add_child(this._hoverPreviewLabel);
 
         Main.uiGroup.add_child(this._hoverPreview);
+        this._hoverPreviewStats = new St.Label({
+            style_class: 'ci-hover-preview-stats',
+            text: ''
+        });
+        this._hoverPreview.add_child(this._hoverPreviewStats);
         this._hoverPreview.hide();
     }
 
@@ -1443,9 +1448,17 @@ const ClipboardIndicator = GObject.registerClass({
         }
 
         // Truncate very long strings so the preview doesn't overflow or stall rendering.
-        let text = entry.getStringValue();
-        if (text.length > 500) {
-            text = text.trim();
+        const rawText = entry.getStringValue() || '';
+        const charCount = rawText.length;
+        const cleanText = rawText.trim();
+        const wordCount = cleanText ? cleanText.split(/\s+/).length : 0;
+        this._hoverPreviewStats.set_text(`\n ${charCount} CHARS • ${wordCount} WORDS`);
+
+        let text = rawText;
+        let lines = rawText.split('\n');
+        if (lines.length > 15) {
+            text = lines.slice(0, 15).join('\n') + '\n...';
+        } else if (text.length > 500) {
             text = text.substring(0, 497) + '...';
         }
         this._hoverPreviewLabel.set_text(text);
@@ -1464,21 +1477,23 @@ const ClipboardIndicator = GObject.registerClass({
         // --- Size calculation ---
         let monitor = Main.layoutManager.currentMonitor;
 
-        // Reset any previously set size overrides before querying preferred width.
+        // Reset any previously set size overrides
         this._hoverPreview.set_width(-1);
         this._hoverPreview.set_height(-1);
 
-        // Ask Clutter for the unconstrained (natural) preferred width of the widget.
+        // Clamp width first — height depends on wrapping at this width
         let [minW, naturalW] = this._hoverPreview.get_preferred_width(-1);
-
-        // Clamp the width between 300 px (minimum readability) and 450 px (avoids overflowing).
         let targetW = Math.min(Math.max(naturalW, 300), 450);
         this._hoverPreview.set_width(targetW);
 
-        // Set the height to a fixed 200 px.
-        let targetH = 200;
-        this._hoverPreview.set_height(targetH);
+        // Force Clutter to recompute layout at the new width before querying height
+        this._hoverPreview.queue_relayout();
+        this._hoverPreview.ensure_style();
 
+        // Now query height with the correct wrapping width
+        let [minH, naturalH] = this._hoverPreview.get_preferred_height(targetW);
+        let targetH = Math.min(Math.max(naturalH, 80), 300);  // clamp between 40–300px
+        this._hoverPreview.set_height(targetH);
         // --- Horizontal positioning ---
         // Default X; will be overwritten below based on which side of the screen the item is on.
         let targetX = 0;
